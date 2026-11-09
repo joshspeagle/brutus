@@ -52,7 +52,7 @@ from scipy.optimize import minimize
 from ..data.download import _find_data_file
 from ..data.filters import FILTERS
 from ..utils.photometry import add_mag
-from .neural_nets import FastNNPredictor
+from .neural_nets import FastNNPredictor, _check_predictor_filters
 
 __all__ = ["EEPTracks", "StarEvolTrack", "StarGrid"]
 
@@ -777,6 +777,10 @@ class StarEvolTrack:
     verbose : bool, optional
         Whether to output progress messages. Default is True.
 
+    predictor : object, optional
+        Predictor with the `FastNNPredictor` interface, used instead of
+        loading `nnfile`. Its filters are used if `filters` is None.
+
     Raises
     ------
     ValueError
@@ -792,7 +796,7 @@ class StarEvolTrack:
         Array of filter names
 
     predictor : FastNNPredictor
-        Neural network predictor for photometry
+        Predictor for photometry (`FastNNPredictor` unless one was provided)
 
     See Also
     --------
@@ -822,7 +826,7 @@ class StarEvolTrack:
     ... )
     """
 
-    def __init__(self, tracks, filters=None, nnfile=None, verbose=True):
+    def __init__(self, tracks, filters=None, nnfile=None, verbose=True, predictor=None):
 
         needed = ("loga", "logl", "logt", "logg", "feh_surf", "afe_surf")
         missing = [p for p in needed if p not in tracks.predictions]
@@ -833,13 +837,14 @@ class StarEvolTrack:
         self.tracks = tracks
 
         # Set up filters
+        filters = _check_predictor_filters(predictor, filters)
         if filters is None:
             filters = np.array(FILTERS)
         self.filters = filters
 
-        self.predictor = FastNNPredictor(
-            filters=filters, nnfile=nnfile, verbose=verbose
-        )
+        if predictor is None:
+            predictor = FastNNPredictor(filters=filters, nnfile=nnfile, verbose=verbose)
+        self.predictor = predictor
 
     def get_seds(
         self,

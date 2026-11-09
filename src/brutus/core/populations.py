@@ -47,7 +47,7 @@ from ..data.download import _find_data_file
 from ..data.filters import FILTERS
 from ..utils.photometry import add_mag
 from .individual import _mass_corrections
-from .neural_nets import FastNNPredictor
+from .neural_nets import FastNNPredictor, _check_predictor_filters
 
 __all__ = ["Isochrone", "StellarPop"]
 
@@ -413,6 +413,10 @@ class StellarPop:
     verbose : bool, optional
         Whether to output progress messages. Default is True.
 
+    predictor : object, optional
+        Predictor with the `FastNNPredictor` interface, used instead of
+        loading `nnfile`. Its filters are used if `filters` is None.
+
     Raises
     ------
     ValueError
@@ -428,7 +432,7 @@ class StellarPop:
         Array of filter names
 
     predictor : FastNNPredictor
-        Neural network predictor for photometry
+        Predictor for photometry (`FastNNPredictor` unless one was provided)
 
     Examples
     --------
@@ -466,7 +470,9 @@ class StellarPop:
     sequence primaries (``eep <= eep_binary_max``).
     """
 
-    def __init__(self, isochrone, filters=None, nnfile=None, verbose=True):
+    def __init__(
+        self, isochrone, filters=None, nnfile=None, verbose=True, predictor=None
+    ):
 
         missing = [p for p in _SED_LABELS if p not in isochrone.predictions]
         if missing:
@@ -476,13 +482,14 @@ class StellarPop:
         self.isochrone = isochrone
 
         # Set up filters
+        filters = _check_predictor_filters(predictor, filters)
         if filters is None:
             filters = np.array(FILTERS)
         self.filters = filters
 
-        self.predictor = FastNNPredictor(
-            filters=filters, nnfile=nnfile, verbose=verbose
-        )
+        if predictor is None:
+            predictor = FastNNPredictor(filters=filters, nnfile=nnfile, verbose=verbose)
+        self.predictor = predictor
 
     def _evaluate_seds(self, params, valid_mask, av, rv, dist):
         """
