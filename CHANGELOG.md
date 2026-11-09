@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`StarEvolTrack`, `StellarPop` and `GridGenerator` accept a custom SED
+  predictor.** `predictor=` takes any object with the `FastNNPredictor`
+  interface and uses it instead of loading `nnfile`. (MOC)
+
 ### Changed
 
 - **The tutorials pass seeded random generators** to every function that

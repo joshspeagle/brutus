@@ -40,6 +40,19 @@ from ..data.loader import find_nn_file
 __all__ = ["FastNN", "FastNNPredictor"]
 
 
+def _check_predictor_filters(predictor, filters):
+    """Return the filters of `predictor`, which `filters` must match."""
+    if predictor is None:
+        return filters
+    pfilt = np.asarray(predictor.filters)
+    if filters is not None and not np.array_equal(np.asarray(filters), pfilt):
+        raise ValueError(
+            f"filters {list(filters)} do not match the provided predictor's "
+            f"filters {list(pfilt)}"
+        )
+    return pfilt
+
+
 class FastNN:
     """
     Evaluate neural network bolometric corrections from stellar parameters.
