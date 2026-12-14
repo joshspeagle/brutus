@@ -29,6 +29,7 @@ and input scaling parameters. `brutus.data.fetch_nns` downloads the default
 file, and `brutus.data.find_nn_file` finds it.
 """
 
+import os
 import sys
 
 import h5py
@@ -121,6 +122,9 @@ class FastNN:
             filters = np.array(FILTERS)
         if nnfile is None:
             nnfile = find_nn_file()
+        # nnMIST_BC.h5 is the earlier name of the nn_c3k.h5 network.
+        name = os.path.splitext(os.path.basename(nnfile))[0]
+        self.sed_model = "nn_c3k" if name == "nnMIST_BC" else name
 
         # Read in NN data.
         if verbose:

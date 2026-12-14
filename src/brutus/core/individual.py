@@ -59,8 +59,8 @@ __all__ = ["EEPTracks", "StarEvolTrack", "StarGrid"]
 
 # EEPTracks pickle-cache format version. Bump whenever the set of cached
 # attributes (or their semantics) changes so that stale caches written by
-# older versions are ignored rather than mis-loaded.
-_EEPTRACKS_CACHE_VERSION = 3
+# older versions are ignored rather than mis-loaded. v4: caches `model_set`.
+_EEPTRACKS_CACHE_VERSION = 4
 
 # Cached attributes. The interpolator and its padded axes are rebuilt from
 # `gridpoints` and the unpadded `ygrid` on load because pickling them would
@@ -78,6 +78,7 @@ _EEPTRACKS_CACHE_ATTRS = (
     "logg_idx",
     "_ageidx",
     "mistfile",
+    "model_set",
     "gridpoints",
     "mini_bound",
     "ygrid",
@@ -101,15 +102,65 @@ rename = {
 }
 
 
+# Stellar models of files without a `model_set` attribute, the SED model that
+# `EEPTracks` and `Isochrone` assume on their own, and the empirical correction
+# parameters calibrated for that pair (see `EEPTracks.get_corrections`).
+DEFAULT_MODEL_SET = "MIST"
+DEFAULT_SED_MODEL = "nn_c3k"
+DEFAULT_CORR_PARAMS = (0.09, -0.09, 30.0, 0.5)
+
+
+def _calibrated_corr_params(obj, sed_model=DEFAULT_SED_MODEL):
+    """
+    Correction parameters calibrated for the models of `obj` (an `EEPTracks` or
+    `Isochrone`) with SEDs from `sed_model`, read once from
+    ``corrections_<model_set>_<sed_model>.txt`` (found like the other data
+    files). Without that file, MIST with the C3K neural network uses
+    `DEFAULT_CORR_PARAMS`; other pairs get None and a warning.
+    """
+    cache = obj.__dict__.setdefault("_corr_params", {})
+    if sed_model not in cache:
+        model_set = getattr(obj, "model_set", DEFAULT_MODEL_SET)
+        name = f"corrections_{model_set}_{sed_model}.txt".lower().replace(" ", "_")
+        try:
+            vals = dict(np.loadtxt(_find_data_file((name,)), dtype=str))
+            keys = ("dtdm", "drdm", "msto_smooth", "feh_scale")
+            cache[sed_model] = tuple(float(vals[k]) for k in keys)
+        except FileNotFoundError:
+            cache[sed_model] = None
+            if (model_set, sed_model) == (DEFAULT_MODEL_SET, DEFAULT_SED_MODEL):
+                cache[sed_model] = DEFAULT_CORR_PARAMS
+            else:
+                warnings.warn(
+                    f"Calibration file {name} does not exist, so no empirical "
+                    f"corrections are applied to the '{model_set}' models with "
+                    f"'{sed_model}' SEDs.",
+                    stacklevel=3,
+                )
+    return cache[sed_model]
+
+
+def _predictor_corr(models, predictor, apply_corr, corr_params):
+    """
+    `apply_corr` and `corr_params` for `models` with SEDs from `predictor`:
+    the calibrated parameters of that pair when none are given.
+    """
+    if apply_corr and corr_params is None:
+        sed_model = getattr(predictor, "sed_model", None)
+        corr_params = _calibrated_corr_params(models, sed_model)
+        apply_corr = corr_params is not None
+    return apply_corr, corr_params
+
+
 def _mass_corrections(mini, eep, feh, corr_params=None):
     """
     Return the empirical (dlogt, dlogr) corrections of low-mass stars.
 
     `EEPTracks.get_corrections` documents the formula. `corr_params` is
-    (dtdm, drdm, msto_smooth, feh_scale), by default (0.09, -0.09, 30.0, 0.5).
+    (dtdm, drdm, msto_smooth, feh_scale), by default `DEFAULT_CORR_PARAMS`.
     """
     if corr_params is None:
-        corr_params = (0.09, -0.09, 30.0, 0.5)
+        corr_params = DEFAULT_CORR_PARAMS
     if len(corr_params) != 4:
         raise ValueError(
             "corr_params must be (dtdm, drdm, msto_smooth, feh_scale); "
@@ -312,6 +363,7 @@ class EEPTracks:
             sys.stderr.write(f"Loading evolutionary tracks from {mistfile}...\n")
 
         with h5py.File(self.mistfile, "r") as misth5:
+            self.model_set = misth5.attrs.get("model_set", DEFAULT_MODEL_SET)
             self._make_lib(misth5, verbose=verbose)
         self._lib_as_grid()
 
@@ -696,7 +748,10 @@ class EEPTracks:
             - drdm: Radius correction slope with mass
             - msto_smooth: Smoothing scale for main sequence turnoff transition
             - feh_scale: Metallicity scaling factor
-            Default is (0.09, -0.09, 30.0, 0.5).
+            Default is the set calibrated for the models in the track file
+            with the C3K neural network SEDs ((0.09, -0.09, 30.0, 0.5) for
+            MIST), or no correction if that pair has no calibration.
+            `StarEvolTrack` uses the set calibrated with its predictor's SEDs.
 
         Returns
         -------
@@ -749,6 +804,10 @@ class EEPTracks:
         else:
             raise ValueError("Input `labels` must be 1-D or 2-D array.")
 
+        if corr_params is None:
+            corr_params = _calibrated_corr_params(self)
+        if corr_params is None:
+            return np.zeros(np.shape(mini) + (2,))
         return np.stack(_mass_corrections(mini, eep, feh, corr_params), axis=-1)
 
 
@@ -779,7 +838,8 @@ class StarEvolTrack:
 
     predictor : object, optional
         Predictor with the `FastNNPredictor` interface, used instead of
-        loading `nnfile`. Its filters are used if `filters` is None.
+        loading `nnfile`. Its filters are used if `filters` is None, and its
+        `sed_model` attribute selects the empirical corrections.
 
     Raises
     ------
@@ -988,6 +1048,9 @@ class StarEvolTrack:
         # Grab input labels
         labels = {"mini": mini, "eep": eep, "feh": feh, "afe": afe}
         labels = np.array([labels[lbl] for lbl in self.tracks.labels])
+        apply_corr, corr_params = _predictor_corr(
+            self.tracks, self.predictor, apply_corr, corr_params
+        )
 
         # Generate primary component predictions
         params_arr = self.tracks.get_predictions(

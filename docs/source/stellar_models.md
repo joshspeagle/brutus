@@ -59,6 +59,8 @@ $$
 
 with $\Delta M = M_{\rm init} / M_\odot - 1$. The factor $f$ falls from about $e^{0.5\,{\rm [Fe/H]}}$ on the main sequence to 0 after the turnoff (EEP 454). `corr_params` sets the four coefficients (0.09, −0.09, 30, 0.5).
 
+These coefficients, and the pre-computed photometric offsets, were calibrated for the MIST models with the default neural-network photometry (`nn_c3k`), so they hold for that pair only. Track and isochrone files of other stellar models name their models in a `model_set` attribute, and each predictor names its SED model in `sed_model`, the name of its model file. The corrections of each pair are read from a `corrections_<model_set>_<sed_model>.txt` file once that pair has been calibrated. The file holds `dtdm`, `drdm`, `msto_smooth` and `feh_scale`, one per line, and is found like the other data files. Until it exists, brutus warns and applies no corrections. `EEPTracks` and `Isochrone` on their own use the calibration with `nn_c3k`, whereas `StarEvolTrack`, `StellarPop` and `GridGenerator` use the one with their predictor.
+
 ## From stellar parameters to photometry
 
 A neural network ({class}`~brutus.core.neural_nets.FastNNPredictor`, file `nn_c3k.h5` from `fetch_nns()`) predicts the bolometric correction ${\rm BC}_b$ in each band $b$ from the effective temperature, surface gravity, surface [Fe/H], [α/Fe], $A_V$ and $R_V$. The extinction is part of the network's input, so the reddened magnitude comes out directly:

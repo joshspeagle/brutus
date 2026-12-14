@@ -46,7 +46,12 @@ from scipy.interpolate import RegularGridInterpolator
 from ..data.download import _find_data_file
 from ..data.filters import FILTERS
 from ..utils.photometry import add_mag
-from .individual import _mass_corrections
+from .individual import (
+    DEFAULT_MODEL_SET,
+    _calibrated_corr_params,
+    _mass_corrections,
+    _predictor_corr,
+)
 from .neural_nets import FastNNPredictor, _check_predictor_filters
 
 __all__ = ["Isochrone", "StellarPop"]
@@ -153,6 +158,7 @@ class Isochrone:
         # Load isochrone data
         try:
             with h5py.File(mistfile, "r") as f:
+                self.model_set = f.attrs.get("model_set", DEFAULT_MODEL_SET)
                 self.feh_grid = f["feh"][:]
                 self.afe_grid = f["afe"][:]
                 self.loga_grid = f["loga"][:]
@@ -308,8 +314,11 @@ class Isochrone:
 
         corr_params : tuple, optional
             Correction parameters (dtdm, drdm, msto_smooth, feh_scale).
-            Default is (0.09, -0.09, 30.0, 0.5), as in
-            `EEPTracks.get_corrections`.
+            Default is the set calibrated for the models in the isochrone
+            file with the C3K neural network SEDs, as in
+            `EEPTracks.get_corrections` ((0.09, -0.09, 30.0, 0.5) for MIST),
+            or no correction if that pair has no calibration. `StellarPop`
+            uses the set calibrated with its predictor's SEDs.
 
         Returns
         -------
@@ -368,7 +377,9 @@ class Isochrone:
 
         # Apply empirical corrections if requested (the same effective map
         # as EEPTracks.get_predictions; see EEPTracks.get_corrections)
-        if apply_corr:
+        if apply_corr and corr_params is None:
+            corr_params = _calibrated_corr_params(self)
+        if apply_corr and corr_params is not None:
             mini_idx, logt_idx, logl_idx, logg_idx = self._corr_idxs
             dlogt, dlogr = _mass_corrections(
                 preds[:, mini_idx], eep, feh_arr, corr_params
@@ -415,7 +426,8 @@ class StellarPop:
 
     predictor : object, optional
         Predictor with the `FastNNPredictor` interface, used instead of
-        loading `nnfile`. Its filters are used if `filters` is None.
+        loading `nnfile`. Its filters are used if `filters` is None, and its
+        `sed_model` attribute selects the empirical corrections.
 
     Raises
     ------
@@ -665,6 +677,9 @@ class StellarPop:
         """
         _check_binary_fractions("binary_fraction", binary_fraction)
         eep = self._eep_array(eep)
+        apply_corr, corr_params = _predictor_corr(
+            self.isochrone, self.predictor, apply_corr, corr_params
+        )
         seds, params_arr, params = self._compute_primary(
             feh, afe, loga, eep, av, rv, dist, mini_bound, apply_corr, corr_params
         )
@@ -753,6 +768,9 @@ apply_corr, corr_params, return_dict
         smf_values = np.atleast_1d(np.asarray(smf_values, dtype=float))
         _check_binary_fractions("smf_values", smf_values)
         eep = self._eep_array(eep)
+        apply_corr, corr_params = _predictor_corr(
+            self.isochrone, self.predictor, apply_corr, corr_params
+        )
         seds0, params_arr, params = self._compute_primary(
             feh, afe, loga, eep, av, rv, dist, mini_bound, apply_corr, corr_params
         )
