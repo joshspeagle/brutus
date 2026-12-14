@@ -127,7 +127,8 @@ class GridGenerator:
 
     predictor : object, optional
         Predictor with the `FastNNPredictor` interface, used instead of
-        loading `nnfile`. Its filters are used if `filters` is None.
+        loading `nnfile`. Its filters are used if `filters` is None, and its
+        `sed_model` attribute selects the empirical corrections.
 
     Attributes
     ----------
