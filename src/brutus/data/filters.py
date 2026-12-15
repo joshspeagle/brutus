@@ -34,8 +34,30 @@ FILTERS = (
     + tess
 )
 
+# Further surveys, for spectral SED predictors only.
+galex = ["GALEX_FUV", "GALEX_NUV"]
+gaia_dr3 = ["Gaia_G_DR3", "Gaia_BP_DR3", "Gaia_RP_DR3"]
+lsst = ["LSST_{}".format(b) for b in "ugrizy"]
+euclid = ["Euclid_VIS", "Euclid_Y", "Euclid_J", "Euclid_H"]
+roman = [
+    "Roman_{}".format(b)
+    for b in ["F062", "F087", "F106", "F129", "F146", "F158", "F184", "F213"]
+]
+irac = ["IRAC_{}".format(b) for b in "1234"]
+miri = ["MIRI_{}".format(b) for b in ["F560W", "F1000W", "F1500W", "F2100W", "F2550W"]]
+hst = ["WFC3_F275W", "WFC3_F336W", "ACS_F475W", "ACS_F814W"]
+nircam = ["NIRCam_{}".format(b) for b in ["F115W", "F150W", "F300M"]]
+
+# Every filter whose curve brutus stores, for spectral SED predictors
+# (`brutus.data.load_filters`). The curves were downloaded from the SVO Filter
+# Profile Service (Rodrigo et al. 2012, 2020) into ``filters_v1.h5``.
+ALL_FILTERS = (
+    FILTERS + galex + gaia_dr3 + lsst + euclid + roman + irac + miri + hst + nircam
+)
+
 __all__ = [
     "FILTERS",
+    "ALL_FILTERS",
     "gaia",
     "sdss",
     "ps",
@@ -49,4 +71,13 @@ __all__ = [
     "hipp",
     "kepler",
     "tess",
+    "galex",
+    "gaia_dr3",
+    "lsst",
+    "euclid",
+    "roman",
+    "irac",
+    "miri",
+    "hst",
+    "nircam",
 ]

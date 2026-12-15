@@ -1,5 +1,5 @@
 """
-Harvard Dataverse download utilities managed by Pooch.
+Harvard Dataverse and Zenodo download utilities managed by Pooch.
 """
 
 import pathlib
@@ -11,6 +11,7 @@ __all__ = [
     "fetch_grids",
     "fetch_offsets",
     "fetch_nns",
+    "fetch_filters",
 ]
 
 import pooch
@@ -30,6 +31,14 @@ _dois = {
     "nn_c3k.h5": "10.7910/DVN/MSCY2O/XHU1VJ",
 }
 
+# Provisional Zenodo hosting (DOI: 10.5281/zenodo.25561867; concept DOI:
+# 10.5281/zenodo.25085424) for the filter curves. URLs/DOIs may later be
+# aligned with Harvard Dataverse mirrors. Each file is fetched individually by
+# Pooch so users download only what they request.
+_ZENODO_RECORD = "25561867"
+_ZENODO_BASE = f"https://zenodo.org/records/{_ZENODO_RECORD}/files"
+_zenodo_urls = {f: f"{_ZENODO_BASE}/{f}?download=1" for f in ("filters_v1.h5",)}
+
 # Create a Pooch data manager for robust file downloading and caching
 strato = pooch.create(
     path=pooch.os_cache("astro-brutus"),  # Cache directory for downloaded files
@@ -47,14 +56,20 @@ strato = pooch.create(
         "offsets_mist_v8.txt": "35425281b5d828431ca5ef93262cb7c6f406814b649d7e7ca4866b8203408e5f",
         "offsets_bs_v9.txt": "b5449c08eb7b894b6d9aa1449a351851ca800ef4ed461c987434a0c250cba386",
         "nn_c3k.h5": "bc86d4bf55b2173b97435d24337579a2f337e80ed050c73f1e31abcd04163259",
+        # Filter curves and CALSPEC Vega spectrum
+        "filters_v1.h5": "9e823d23d152c4b6c4e527020ff1a92f2e6dffe9b67f4d577fe58a228d52876a",
     },
     env="ASTRO_BRUTUS_DATA_DIR",  # Environment variable to override cache path
     retry_if_failed=3,  # Retry downloads up to 3 times if they fail
 )
 
-# Customize the URLs for each file using their DOIs, since Pooch cannot build them automatically
+# Customize the URLs for each file using their DOIs (Dataverse) and Zenodo URLs
 strato.urls = {
-    k: f"{strato.base_url}:persistentId?persistentId=doi:{v}" for k, v in _dois.items()
+    **{
+        k: f"{strato.base_url}:persistentId?persistentId=doi:{v}"
+        for k, v in _dois.items()
+    },
+    **_zenodo_urls,
 }
 
 # File names of the options of each fetch_* function
@@ -75,6 +90,7 @@ _OFFSETS = {
     "bayestar_v5": "offsets_bs_v9.txt",
 }
 _NNS = {"c3k": "nn_c3k.h5"}
+_FILTERS = {"v1": "filters_v1.h5"}
 
 
 def _find_data_file(possible_names, fetcher=None):
@@ -407,3 +423,38 @@ def fetch_nns(model="c3k", *, target_dir="."):
     >>> print(f"Downloaded neural network to: {nn_path}")
     """
     return _fetch(_file_name(_NNS, "model", model), target_dir)
+
+
+def fetch_filters(version="v1", *, target_dir="."):
+    """
+    Download the filter curves and Vega spectrum used by spectral SED
+    predictors to the target directory.
+
+    The file holds the curve of every filter in
+    `brutus.data.filters.ALL_FILTERS` and the CALSPEC Vega spectrum, read by
+    `brutus.data.load_filters` and `brutus.data.load_vega`.
+
+    Parameters
+    ----------
+    version : str, optional
+        The desired file version. Available options:
+
+        - 'v1' (default) : ``filters_v1.h5`` (88 survey passbands and Vega)
+
+    target_dir : str, optional
+        Keyword-only. The directory that gets a link to the downloaded file,
+        or a copy where the file system has no links. The file itself is
+        stored in the brutus download directory (the Pooch cache, or
+        ``$ASTRO_BRUTUS_DATA_DIR`` when set). Default is ".".
+
+    Returns
+    -------
+    file_path : pathlib.Path
+        Path to the downloaded filter file.
+
+    Raises
+    ------
+    ValueError
+        If the option is not one of those listed.
+    """
+    return _fetch(_file_name(_FILTERS, "version", version), target_dir)

@@ -46,11 +46,13 @@ from .analysis import BruteForce
 from .core import EEPTracks, Isochrone, StarEvolTrack, StarGrid, StellarPop
 from .data import (
     fetch_dustmaps,
+    fetch_filters,
     fetch_grids,
     fetch_isos,
     fetch_nns,
     fetch_offsets,
     fetch_tracks,
+    load_filters,
     load_models,
     load_offsets,
 )
@@ -76,11 +78,13 @@ __all__ = [
     "BruteForce",
     # Data utilities
     "fetch_dustmaps",
+    "fetch_filters",
     "fetch_grids",
     "fetch_isos",
     "fetch_nns",
     "fetch_offsets",
     "fetch_tracks",
+    "load_filters",
     "load_models",
     "load_offsets",
     # Photometry utilities
