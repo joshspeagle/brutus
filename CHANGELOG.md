@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`StarEvolTrack`, `StellarPop` and `GridGenerator` accept a custom SED
+  predictor.** `predictor=` takes any object with the `FastNNPredictor`
+  interface and uses it instead of loading `nnfile`. (MOC)
+- **The empirical corrections depend on the stellar models and the SED model.**
+  Track and isochrone files name their models in a `model_set` attribute
+  (default "MIST"), and predictors name their SED model in `sed_model`, the
+  name of the model file (`nn_c3k` for the default network). `apply_corr=True`
+  reads the corrections of each pair from
+  `corrections_<model_set>_<sed_model>.txt`. MIST with `nn_c3k` keeps its
+  default corrections, and other pairs without a calibration file get none and
+  a warning. The `EEPTracks` cache stores `model_set` (cache version 4). (MOC)
+
 ### Changed
 
 - **The tutorials pass seeded random generators** to every function that

@@ -29,6 +29,7 @@ and input scaling parameters. `brutus.data.fetch_nns` downloads the default
 file, and `brutus.data.find_nn_file` finds it.
 """
 
+import os
 import sys
 
 import h5py
@@ -38,6 +39,19 @@ from ..data.filters import FILTERS
 from ..data.loader import find_nn_file
 
 __all__ = ["FastNN", "FastNNPredictor"]
+
+
+def _check_predictor_filters(predictor, filters):
+    """Return the filters of `predictor`, which `filters` must match."""
+    if predictor is None:
+        return filters
+    pfilt = np.asarray(predictor.filters)
+    if filters is not None and not np.array_equal(np.asarray(filters), pfilt):
+        raise ValueError(
+            f"filters {list(filters)} do not match the provided predictor's "
+            f"filters {list(pfilt)}"
+        )
+    return pfilt
 
 
 class FastNN:
@@ -108,6 +122,9 @@ class FastNN:
             filters = np.array(FILTERS)
         if nnfile is None:
             nnfile = find_nn_file()
+        # nnMIST_BC.h5 is the earlier name of the nn_c3k.h5 network.
+        name = os.path.splitext(os.path.basename(nnfile))[0]
+        self.sed_model = "nn_c3k" if name == "nnMIST_BC" else name
 
         # Read in NN data.
         if verbose:
