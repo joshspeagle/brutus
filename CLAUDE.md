@@ -114,7 +114,8 @@ This file is the canonical repository instruction set shared across Claude Code 
 
 - `load_models` returns every requested label, including constant axes (`afe` on a single-`afe` grid, or `smf` without binaries). `StarGrid` treats a constant axis as a single-value dimension, so querying it at another value raises `ValueError`.
 - Bayestar queries apply the map's reliability mask by default, returning `NaN` outside each sightline's reliable distance range, in non-converged pixels, and across an entire sightline when its distance bounds are `NaN`. `Bayestar(apply_reliability_mask=False)` returns raw unmasked values.
-- `EEPTracks` caches are versioned (`*_cachev3.pkl`), and caches from other versions are ignored.
+- `EEPTracks` caches are versioned (`*_cachev4.pkl`), and caches from other versions are ignored.
+- The empirical corrections (`apply_corr=True`) come from the calibration of each pair of stellar models (the file attribute `model_set`) and SED model (the predictor's `sed_model`, the name of its model file), read from `corrections_<model_set>_<sed_model>.txt`. MIST with `nn_c3k` has built-in defaults; any other pair without a calibration file warns and gets no corrections.
 - Numba checks a cached kernel against its own file only, so `brutus/_numba_cache.py` installs cache locators whose stamp also covers every file of the package. `brutus/__init__.py` imports it first, before any kernel is decorated.
 - `quantile` uses the midpoint-CDF convention for weighted and unweighted samples rather than `np.percentile`'s linear interpolation.
 - `StarGrid.get_seds` and `get_predictions` raise `ValueError` when a multi-valued grid axis is omitted, or when a label is non-finite or outside its axis range. A single-valued axis may be omitted.
