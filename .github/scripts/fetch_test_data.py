@@ -1,20 +1,17 @@
 #!/usr/bin/env python
 """Download (or verify) the data files the test suite needs.
 
-Files are fetched into the pooch cache (``pooch.os_cache("astro-brutus")``)
-and symlinked into ``data/DATAFILES``. With a warm cache nothing is
-downloaded: pooch only hash-checks the cached files.
+The files come from the ``test-data-v1`` release of the brutus repository, so
+CI does not depend on Harvard Dataverse, where users download them. They go
+into the pooch cache (``pooch.os_cache("astro-brutus")``) and are symlinked
+into ``data/DATAFILES``. Pooch checks every file against the hash in
+``brutus.data.download``; with a warm cache nothing is downloaded.
 
-Harvard Dataverse intermittently answers bursts of concurrent requests from
-CI runners with HTTP 403, so every fetch is retried with exponential backoff
-(pooch's own retries are only ~1-3 s apart, too short to ride that out).
-
-Usage: python .github/scripts/fetch_test_data.py [--no-retry]
+Usage: python .github/scripts/fetch_test_data.py
 """
 
-import os
-import sys
-import time
+import shutil
+import tempfile
 
 import pooch
 
@@ -26,64 +23,46 @@ from brutus.data import (
     fetch_offsets,
     fetch_tracks,
 )
+from brutus.data.download import strato
 
+RELEASE = "https://github.com/joshspeagle/brutus/releases/download/test-data-v1/"
 DATA_DIR = "data/DATAFILES"
-WAITS = (30, 60, 120, 240)  # seconds between attempts (~7.5 min total)
+FETCHERS = (
+    fetch_grids,
+    fetch_isos,
+    fetch_tracks,
+    fetch_nns,
+    fetch_dustmaps,
+    fetch_offsets,
+)
+# GitHub limits a release file to 2 GiB, so the dust map is stored in parts.
+SPLIT = "bayestar2019_v1.h5"
+PARTS = (f"{SPLIT}.part0", f"{SPLIT}.part1")
 
-# (label, fetcher, kwargs, required)
-FILES = [
-    ("MIST grid (mist_v9)", fetch_grids, {"grid": "mist_v9"}, True),
-    ("isochrones", fetch_isos, {}, True),
-    ("EEP tracks", fetch_tracks, {}, True),
-    ("neural network", fetch_nns, {}, True),
-    ("dust map (bayestar19)", fetch_dustmaps, {}, False),
-    ("photometric offsets (mist_v9)", fetch_offsets, {"grid": "mist_v9"}, False),
-]
 
-
-def fetch_with_backoff(label, fetcher, kwargs, waits):
-    for attempt in range(len(waits) + 1):
-        try:
-            return fetcher(target_dir=DATA_DIR, **kwargs)
-        except Exception as e:  # network and HTTP errors vary
-            if attempt == len(waits):
-                raise
-            print(
-                f"   ! {label}: attempt {attempt + 1} failed ({e}); "
-                f"retrying in {waits[attempt]} s",
-                flush=True,
-            )
-            time.sleep(waits[attempt])
+def join_parts():
+    """Download the parts of the dust map and join them in the pooch cache."""
+    path = strato.abspath / SPLIT
+    if path.exists() and pooch.file_hash(path) == strato.registry[SPLIT]:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp, open(path, "wb") as out:
+        parts = pooch.create(
+            path=tmp,
+            base_url=RELEASE,
+            registry=dict.fromkeys(PARTS),
+            retry_if_failed=3,
+        )
+        for part in PARTS:
+            with open(parts.fetch(part), "rb") as f:
+                shutil.copyfileobj(f, out)
 
 
 def main():
-    waits = () if "--no-retry" in sys.argv else WAITS
-    cache_dir = pooch.os_cache("astro-brutus")
-    print(f"Cache directory: {cache_dir} (exists: {os.path.exists(cache_dir)})")
-    os.makedirs(DATA_DIR, exist_ok=True)
-
-    failed_required = []
-    for label, fetcher, kwargs, required in FILES:
-        print(f"-> {label}", flush=True)
-        try:
-            path = fetch_with_backoff(label, fetcher, kwargs, waits)
-            print(f"   ok: {path}", flush=True)
-        except Exception as e:
-            print(f"   FAILED: {e}", flush=True)
-            if required:
-                failed_required.append(label)
-
-    total = 0.0
-    if os.path.exists(cache_dir):
-        for f in sorted(os.listdir(cache_dir)):
-            size = os.path.getsize(os.path.join(cache_dir, f)) / 1024**2
-            total += size
-            print(f"   cache: {f} ({size:.1f} MB)")
-    print(f"Total cache size: {total / 1024:.2f} GB")
-
-    if failed_required:
-        print(f"ERROR: required data files unavailable: {failed_required}")
-        sys.exit(1)
+    strato.urls = {name: RELEASE + name for name in strato.registry}
+    join_parts()
+    for fetch in FETCHERS:
+        print(f"ok: {fetch(target_dir=DATA_DIR)}", flush=True)
 
 
 if __name__ == "__main__":
