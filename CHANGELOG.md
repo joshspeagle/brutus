@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   SNR of 4, differs from the fit's parallax likelihood in ln(d). Use
   `logp_parallax` for the parallax likelihood at a distance (#308).
 
+### Fixed
+
+- **The `fetch_*` functions download from Harvard Dataverse again.** It answers
+  403 to the default User-Agent of `requests`, so brutus sends its own.
+
 ## [3.0.0] - 2026-11-24
 
 This release replaces the Galactic prior (phase #275, #278). The disks

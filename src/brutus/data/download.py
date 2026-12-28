@@ -131,6 +131,11 @@ def _fetch(name, symlink_dir):
     import os
     import shutil
 
+    # Dataverse answers 403 to the default User-Agent of requests.
+    downloader = pooch.HTTPDownloader(
+        progressbar=True, headers={"User-Agent": "astro-brutus"}
+    )
+
     # Skip SHA256 verification only when BRUTUS_SKIP_HASH_CHECK=1 is set
     # explicitly, because keying off a generic CI variable would disable
     # integrity checks for downstream packages running in CI.
@@ -144,9 +149,9 @@ def _fetch(name, symlink_dir):
             fpath = cache_path
         else:
             print(f"    {name} not in cache - downloading...")
-            fpath = pathlib.Path(strato.fetch(name, progressbar=True))
+            fpath = pathlib.Path(strato.fetch(name, downloader=downloader))
     else:
-        fpath = pathlib.Path(strato.fetch(name, progressbar=True))
+        fpath = pathlib.Path(strato.fetch(name, downloader=downloader))
 
     target_path = pathlib.Path(symlink_dir).resolve() / name
     target_path.parent.mkdir(parents=True, exist_ok=True)

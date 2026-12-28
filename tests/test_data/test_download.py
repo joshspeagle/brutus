@@ -1,9 +1,13 @@
 """Tests of the fetch functions in brutus.data.download."""
 
+import hashlib
 import pathlib
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
+import pooch
 import pytest
 
 from brutus.data import download
@@ -27,9 +31,7 @@ def test_fetch_replaces_broken_symlink(tmp_path, monkeypatch):
     """
     monkeypatch.delenv("CI", raising=False)
     real = _fake_cache_file(tmp_path)
-    monkeypatch.setattr(
-        download.strato, "fetch", lambda name, progressbar=True: str(real)
-    )
+    monkeypatch.setattr(download.strato, "fetch", lambda name, downloader: str(real))
 
     target_dir = tmp_path / "DATAFILES"
     target_dir.mkdir()
@@ -52,9 +54,7 @@ def test_fetch_falls_back_to_copy_without_symlink_support(tmp_path, monkeypatch)
     """
     monkeypatch.delenv("CI", raising=False)
     real = _fake_cache_file(tmp_path)
-    monkeypatch.setattr(
-        download.strato, "fetch", lambda name, progressbar=True: str(real)
-    )
+    monkeypatch.setattr(download.strato, "fetch", lambda name, downloader: str(real))
 
     def _no_symlink(*args, **kwargs):
         raise OSError(1, "operation not permitted")
@@ -72,9 +72,7 @@ def test_fetch_existing_valid_symlink_is_noop(tmp_path, monkeypatch):
     """A pre-existing valid symlink must be left intact and resolve correctly."""
     monkeypatch.delenv("CI", raising=False)
     real = _fake_cache_file(tmp_path)
-    monkeypatch.setattr(
-        download.strato, "fetch", lambda name, progressbar=True: str(real)
-    )
+    monkeypatch.setattr(download.strato, "fetch", lambda name, downloader: str(real))
 
     target_dir = tmp_path / "DATAFILES"
     target_dir.mkdir()
@@ -92,9 +90,7 @@ def test_fetch_replaces_truncated_target_copy(tmp_path, monkeypatch):
     replaced, not returned as-is forever."""
     monkeypatch.delenv("CI", raising=False)
     real = _fake_cache_file(tmp_path)
-    monkeypatch.setattr(
-        download.strato, "fetch", lambda name, progressbar=True: str(real)
-    )
+    monkeypatch.setattr(download.strato, "fetch", lambda name, downloader: str(real))
 
     target_dir = tmp_path / "DATAFILES"
     target_dir.mkdir()
@@ -113,9 +109,7 @@ def test_fetch_interrupted_copy_leaves_no_partial_target(tmp_path, monkeypatch):
 
     monkeypatch.delenv("CI", raising=False)
     real = _fake_cache_file(tmp_path)
-    monkeypatch.setattr(
-        download.strato, "fetch", lambda name, progressbar=True: str(real)
-    )
+    monkeypatch.setattr(download.strato, "fetch", lambda name, downloader: str(real))
 
     def _no_symlink(*args, **kwargs):
         raise OSError(1, "operation not permitted")
@@ -159,7 +153,7 @@ def test_ci_env_does_not_skip_hash_verification(tmp_path, monkeypatch):
     monkeypatch.setattr(download.strato, "path", real.parent)
     calls = []
 
-    def _fetch_spy(name, progressbar=True):
+    def _fetch_spy(name, downloader):
         calls.append(name)
         return str(real)
 
@@ -177,7 +171,7 @@ def test_brutus_skip_hash_check_optin(tmp_path, monkeypatch):
     real = _fake_cache_file(tmp_path)
     monkeypatch.setattr(download.strato, "path", real.parent)
 
-    def _fetch_boom(name, progressbar=True):
+    def _fetch_boom(name, downloader):
         raise AssertionError("fetch should not be called for cached file")
 
     monkeypatch.setattr(download.strato, "fetch", _fetch_boom)
@@ -186,6 +180,35 @@ def test_brutus_skip_hash_check_optin(tmp_path, monkeypatch):
     target_dir.mkdir()
     out = download._fetch("grid_mist_v9.h5", str(target_dir))
     assert pathlib.Path(out).read_text() == "data"
+
+
+def test_fetch_downloads_where_the_default_user_agent_is_refused(tmp_path, monkeypatch):
+    """Harvard Dataverse answers 403 to the default User-Agent of requests."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            refused = "python-requests" in self.headers["User-Agent"]
+            self.send_response(403 if refused else 200)
+            self.end_headers()
+            if not refused:
+                self.wfile.write(b"data")
+
+        def log_message(self, *args):
+            pass
+
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.delenv("BRUTUS_SKIP_HASH_CHECK", raising=False)
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        strato = pooch.create(
+            path=tmp_path / "cache",
+            base_url=f"http://127.0.0.1:{server.server_port}/",
+            registry={"f.txt": hashlib.sha256(b"data").hexdigest()},
+        )
+        monkeypatch.setattr(download, "strato", strato)
+        out = download._fetch("f.txt", tmp_path / "DATAFILES")
+        server.shutdown()
+    assert out.read_text() == "data"
 
 
 class TestDataDownloadFunctions:
