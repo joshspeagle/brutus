@@ -295,7 +295,9 @@ class GridGenerator:
 
         corr_params : tuple, optional
             Parameters for empirical corrections (dtdm, drdm, msto_smooth,
-            feh_scale). If None, uses default values from tracks.
+            feh_scale). Default is the set calibrated for the track models
+            with the predictor's SEDs, or no correction if that pair has no
+            calibration.
 
         output_file : str or Path, optional
             Path to output HDF5 file. If None, results are stored as

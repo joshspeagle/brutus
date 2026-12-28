@@ -49,7 +49,7 @@ See [Results that change](#results-that-change).
 | `RuntimeError` from `StarEvolTrack` or `Isochrone.get_predictions` | The original error type passes through. Catch that type. |
 | `EEPTracks.null`, `EEPTracks.binwidths` | Remove the attributes. They were unused. |
 | `from brutus.core import _get_seds` | Use `from brutus.core.sed_utils import _get_seds`. |
-| Old `EEPTracks` caches (`*_cachev2.pkl`) | The first load builds a `*_cachev3.pkl` file. Delete the old file. |
+| Old `EEPTracks` caches (`*_cachev2.pkl`, `*_cachev3.pkl`) | The first load builds a `*_cachev4.pkl` file. Delete the old file. |
 
 ## Data
 
