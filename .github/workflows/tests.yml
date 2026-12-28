@@ -14,10 +14,9 @@ concurrency:
 
 jobs:
   data:
-    # Download the test data once per OS (instead of once per matrix leg) and
-    # save it to the Actions cache for the test jobs. Harvard Dataverse
-    # intermittently returns 403 to bursts of concurrent CI downloads, so the
-    # fetch script retries with backoff.
+    # Download the test data once per OS (instead of once per matrix leg) from
+    # the test-data-v1 release, and save it to the Actions cache for the test
+    # jobs.
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -102,8 +101,7 @@ jobs:
         pip install -e ".[test]"
 
     - name: Restore test data files
-      # Populated by the `data` job; test jobs never download from Dataverse
-      # themselves (concurrent downloads from every matrix leg get 403s).
+      # Populated by the `data` job; test jobs download nothing themselves.
       uses: actions/cache/restore@v4
       with:
         path: |
@@ -128,7 +126,7 @@ jobs:
     - name: Verify test data files
       # Hash-checks the restored files and symlinks them into data/DATAFILES;
       # with the cache restored this makes no network requests.
-      run: python .github/scripts/fetch_test_data.py --no-retry
+      run: python .github/scripts/fetch_test_data.py
 
     - name: Test with pytest
       env:
