@@ -4,14 +4,24 @@ Loaders for pre-computed stellar model grids, neural networks, and offsets.
 
 import sys
 import warnings
+from dataclasses import dataclass
 
 import h5py
 import numpy as np
 
-from .download import _find_data_file
-from .filters import FILTERS
+from .download import _FILTERS, _find_data_file
+from .filters import ALL_FILTERS, FILTERS
 
-__all__ = ["find_nn_file", "load_models", "load_offsets"]
+__all__ = [
+    "find_nn_file",
+    "load_models",
+    "load_offsets",
+    "Filter",
+    "load_filters",
+    "load_vega",
+]
+
+FILTER_FILE = _FILTERS["v1"]
 
 
 def find_nn_file(possible_names=("nn_c3k.h5", "nnMIST_BC.h5")):
@@ -406,3 +416,104 @@ def load_offsets(filepath, filters=None, verbose=True):
             sys.stderr.write("{0} ({1:+.2f}%)\n".format(filt, 100 * (zp - 1.0)))
 
     return offsets
+
+
+@dataclass(frozen=True, eq=False)
+class Filter:
+    """
+    A photometric passband, for spectral SED predictors.
+
+    `load_filters` returns the stored ones; build one directly to use any
+    other curve.
+
+    Attributes
+    ----------
+    name : str
+        brutus name, such as ``"2MASS_Ks"``, used for grid columns and offsets.
+    mag_sys : str
+        Magnitude system of the reported magnitudes, ``"AB"`` or ``"Vega"``.
+    detector : str
+        ``"photon"`` (integrate lambda * T * F_lambda) or ``"energy"``
+        (integrate T * F_lambda).
+    wavelength : numpy.ndarray
+        Vacuum wavelengths of the curve [Angstrom].
+    transmission : numpy.ndarray
+        Transmission at `wavelength`.
+    """
+
+    name: str
+    mag_sys: str
+    detector: str
+    wavelength: np.ndarray
+    transmission: np.ndarray
+
+
+def load_filters(filters=None):
+    """
+    Load the stored curves of brutus filters.
+
+    The curves of all of `brutus.data.filters.ALL_FILTERS` are stored in
+    ``filters_v1.h5`` (see `brutus.data.fetch_filters`).
+
+    Parameters
+    ----------
+    filters : list of str, optional
+        brutus filter names. Default is `brutus.data.filters.FILTERS`.
+
+    Returns
+    -------
+    curves : list of Filter
+        The curves, in the order of `filters`.
+
+    Raises
+    ------
+    ValueError
+        If a name is not in `ALL_FILTERS`, or not in the file (an outdated
+        file).
+    FileNotFoundError
+        If the filter file is not in a brutus data directory.
+    """
+    if filters is None:
+        filters = FILTERS
+    unknown = [f for f in filters if f not in ALL_FILTERS]
+    if unknown:
+        raise ValueError(
+            f"{unknown} are not brutus filters (brutus.data.filters.ALL_FILTERS); "
+            "build a brutus.data.Filter to use another curve"
+        )
+    path = _find_data_file((FILTER_FILE,), "fetch_filters")
+    with h5py.File(path, "r") as f:
+        missing = [name for name in filters if name not in f["filters"]]
+        if missing:
+            raise ValueError(f"{missing} are not in {path}; the file is outdated")
+        groups = [f["filters"][name] for name in filters]
+        return [
+            Filter(
+                name,
+                g.attrs["mag_sys"],
+                g.attrs["detector"],
+                g["wavelength"][:],
+                g["transmission"][:],
+            )
+            for name, g in zip(filters, groups)
+        ]
+
+
+def load_vega():
+    """
+    Load the stored CALSPEC Vega spectrum ``alpha_lyr_stis_011``.
+
+    Returns
+    -------
+    wavelength : numpy.ndarray
+        Vacuum wavelengths [Angstrom], 900 A - 300 micron.
+    flux : numpy.ndarray
+        F_lambda [erg s^-1 cm^-2 A^-1].
+
+    Raises
+    ------
+    FileNotFoundError
+        If the filter file is not in a brutus data directory.
+    """
+    with h5py.File(_find_data_file((FILTER_FILE,), "fetch_filters"), "r") as f:
+        return f["vega/wavelength"][:], f["vega/flux"][:]

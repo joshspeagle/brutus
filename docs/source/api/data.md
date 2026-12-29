@@ -91,6 +91,10 @@ models, labels, label_mask = load_models('/path/to/my_custom_grid.h5')
 .. autofunction:: fetch_nns
 ```
 
+```{eval-rst}
+.. autofunction:: fetch_filters
+```
+
 ## Data Loading
 
 ```{eval-rst}
@@ -103,4 +107,25 @@ models, labels, label_mask = load_models('/path/to/my_custom_grid.h5')
 
 ```{eval-rst}
 .. autofunction:: find_nn_file
+```
+
+## Filter Curves
+
+Passbands for spectral SED predictors. brutus
+stores the curves of all of `brutus.data.filters.ALL_FILTERS`, downloaded
+from the SVO Filter Profile Service, with the CALSPEC Vega spectrum in
+``filters_v1.h5`` (`fetch_filters`). The default neural network covers only
+`brutus.data.filters.FILTERS`.
+
+```{eval-rst}
+.. autofunction:: load_filters
+```
+
+```{eval-rst}
+.. autoclass:: Filter
+   :exclude-members: name, mag_sys, detector, wavelength, transmission
+```
+
+```{eval-rst}
+.. autofunction:: load_vega
 ```

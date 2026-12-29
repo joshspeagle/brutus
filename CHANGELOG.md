@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   results, pass `corr_params=(0.09, -0.09, 30.0, 0.5)` to `get_seds`,
   `get_seds_smf_grid` or `make_grid`. The `EEPTracks` cache stores `model_set`
   (cache version 4). (MOC)
+- **Stored filter curves.** `brutus.data.filters.ALL_FILTERS` lists 88 survey
+  bands whose transmission curves are stored, with the CALSPEC Vega spectrum,
+  in `filters_v1.h5` (`fetch_filters`, `load_filters`, `load_vega`). A custom
+  curve is a `brutus.data.Filter`. (MOC)
 
 ### Changed
 
